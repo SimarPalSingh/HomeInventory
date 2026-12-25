@@ -1,0 +1,11 @@
+{
+  "name": "homestock-inventory",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-build Shared Household Inventory & Shopping Sync PWA for GitHub Pages + Google Drive",
+  "scripts": {
+    "build:xlsx": "node scripts/build_starter_xlsx.js",
+    "serve": "python3 -m http.server 8090"
+  }
+}

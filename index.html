@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0d9488" id="metaThemeColor">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HomeStock">
+  <meta name="description" content="Shared household supplies inventory & live supermarket shopping list synced with Google Drive.">
+  <title>HomeStock — Household Inventory &amp; Shopping Sync</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%230d9488'/%3E%3Cstop offset='55%25' stop-color='%230284c7'/%3E%3Cstop offset='100%25' stop-color='%230f172a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='120' fill='url(%23g)'/%3E%3Cpath d='M96 228L256 104l160 124v172a28 28 0 0 1-28 28H124a28 28 0 0 1-28-28V228z' fill='%23ffffff' fill-opacity='0.16' stroke='%23ffffff' stroke-width='24' stroke-linejoin='round'/%3E%3Crect x='166' y='236' width='180' height='124' rx='18' fill='%23ffffff'/%3E%3Cpath d='M166 282h180M256 236v46' stroke='%230d9488' stroke-width='18' stroke-linecap='round'/%3E%3Ccircle cx='356' cy='160' r='44' fill='%23fbbf24' stroke='%230f172a' stroke-width='12'/%3E%3Cpath d='M338 160l13 13 25-26' fill='none' stroke='%230f172a' stroke-width='14' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/styles.css">
+
+  <script>
+    (function () {
+      const savedTheme = localStorage.getItem('homestock_theme') || 'light';
+      document.documentElement.setAttribute('data-theme', savedTheme);
+    })();
+  </script>
+</head>
+<body>
+  <div class="ambient-backdrop" aria-hidden="true"></div>
+
+  <!-- Sticky Mobile-First Top Header -->
+  <header class="top-header">
+    <div class="header-inner">
+      <div class="brand-row">
+        <div class="brand-left">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9.5z"/>
+              <rect x="8" y="12" width="8" height="6" rx="1"/>
+              <path d="M8 14.5h8"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">HomeStock</h1>
+            <p class="brand-subtitle" id="headerSheetSubtitle">Shared Household Inventory</p>
+          </div>
+        </div>
+
+        <div class="header-controls">
+          <button type="button" class="sync-pill" id="headerSyncBtn" title="Tap to sync with Google Drive">
+            <span class="sync-dot" id="headerSyncDot"></span>
+            <span class="sync-text" id="headerSyncText">Setup Drive</span>
+          </button>
+          <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="Toggle Daylight or Night theme" title="Toggle theme">
+            <span id="themeToggleIcon">🌙</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Global Search & Camera Barcode Lookup -->
+      <div class="search-row">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="7.5"/>
+            <line x1="20.5" y1="20.5" x2="16.2" y2="16.2"/>
+          </svg>
+          <input
+            type="search"
+            id="globalSearchInput"
+            class="search-input"
+            placeholder="Search tablets, laundry, bathroom, Costco..."
+            autocomplete="off"
+          >
+          <button type="button" class="search-clear-btn hidden" id="clearSearchBtn" aria-label="Clear search">✕</button>
+        </div>
+        <button type="button" class="scan-trigger-btn" id="openScannerBtn" title="Scan product barcode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+            <line x1="7" y1="8" x2="7" y2="16"/>
+            <line x1="11" y1="8" x2="11" y2="16"/>
+            <line x1="14" y1="8" x2="14" y2="16"/>
+            <line x1="17" y1="8" x2="17" y2="16"/>
+          </svg>
+          <span>Scan</span>
+        </button>
+      </div>
+
+      <!-- Desktop Navigation Pills -->
+      <nav class="desktop-tabs" aria-label="Primary Sections">
+        <button type="button" class="desktop-tab active" data-view="inventory">📦 Inventory</button>
+        <button type="button" class="desktop-tab" data-view="shop">
+          🛒 Shopping List <span class="nav-count-badge" id="desktopShopBadge">0</span>
+        </button>
+        <button type="button" class="desktop-tab" data-view="activity">🕒 Activity Log</button>
+        <button type="button" class="desktop-tab" data-view="settings">⚙️ Google Drive Sync</button>
+        <button type="button" class="desktop-add-btn" id="desktopAddItemBtn">＋ Add Supply</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Scrollable Viewport -->
+  <main class="app-main" id="appMain">
+    <!-- At-a-Glance KPI Summary Strip -->
+    <section class="kpi-strip" id="kpiStrip" aria-label="Stock Summary">
+      <!-- Populated dynamically -->
+    </section>
+
+    <!-- Active View Container -->
+    <section id="viewContainer" class="view-container">
+      <!-- Populated dynamically by js/app.js -->
+    </section>
+  </main>
+
+  <!-- Undo / Feedback Toast -->
+  <div class="toast-banner hidden" id="toastBanner" role="status" aria-live="polite">
+    <span class="toast-text" id="toastText">Updated</span>
+    <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">Undo</button>
+  </div>
+
+  <!-- Sticky One-Thumb Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+    <button type="button" class="mob-nav-btn active" data-view="inventory">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+        <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+        <line x1="12" y1="22.08" x2="12" y2="12"/>
+      </svg>
+      <span>Inventory</span>
+    </button>
+
+    <button type="button" class="mob-nav-btn" data-view="shop">
+      <div class="mob-icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="9" cy="21" r="1.5"/>
+          <circle cx="19" cy="21" r="1.5"/>
+          <path d="M1 1h3l2.6 12.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6L22 6H6"/>
+        </svg>
+        <span class="mob-badge" id="mobileShopBadge">0</span>
+      </div>
+      <span>Shop</span>
+    </button>
+
+    <button type="button" class="mob-fab-add" id="mobileAddItemBtn" aria-label="Add new household item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+        <line x1="12" y1="5" x2="12" y2="19"/>
+        <line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+      <span>Add</span>
+    </button>
+
+    <button type="button" class="mob-nav-btn" data-view="activity">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="9"/>
+        <polyline points="12 7 12 12 15.5 14"/>
+      </svg>
+      <span>Activity</span>
+    </button>
+
+    <button type="button" class="mob-nav-btn" data-view="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
+      </svg>
+      <span>Drive Sync</span>
+    </button>
+  </nav>
+
+  <!-- Add / Edit Supply Item Modal -->
+  <div class="modal-overlay hidden" id="itemModalOverlay" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="itemModalTitle">Add Household Supply</h2>
+        <button type="button" class="modal-close-btn" id="closeItemModalBtn" aria-label="Close">✕</button>
+      </div>
+
+      <form id="itemForm" class="modal-body">
+        <input type="hidden" id="formItemId">
+
+        <div class="form-row-icon-name">
+          <div class="form-field icon-field">
+            <label for="formItemIcon">Icon</label>
+            <input type="text" id="formItemIcon" maxlength="4" placeholder="📦" class="input-center">
+          </div>
+          <div class="form-field flex-1">
+            <label for="formItemName">Supply Name *</label>
+            <input type="text" id="formItemName" required placeholder="e.g. Dishwashing Tablets, Vinegar, Dryer Sheets">
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <div class="label-with-action">
+              <label for="formItemCategory">Category</label>
+              <button type="button" class="inline-add-link" data-add-meta="categories">+ New</button>
+            </div>
+            <select id="formItemCategory"></select>
+          </div>
+
+          <div class="form-field">
+            <div class="label-with-action">
+              <label for="formItemLocation">Room / Storage Spot</label>
+              <button type="button" class="inline-add-link" data-add-meta="locations">+ New</button>
+            </div>
+            <select id="formItemLocation"></select>
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-field">
+            <label for="formItemQty">Current Qty</label>
+            <input type="number" id="formItemQty" step="0.25" min="0" value="1" required>
+          </div>
+          <div class="form-field">
+            <div class="label-with-action">
+              <label for="formItemUnit">Unit</label>
+              <button type="button" class="inline-add-link" data-add-meta="units">+ New</button>
+            </div>
+            <select id="formItemUnit"></select>
+          </div>
+          <div class="form-field">
+            <label for="formItemOpenStatus">In-Use Container</label>
+            <select id="formItemOpenStatus">
+              <option value="sealed">All Sealed</option>
+              <option value="full">1 Open (Full)</option>
+              <option value="half">1 Open (~Half)</option>
+              <option value="low">1 Open (Nearly Out)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="formItemMinQty">Low-Stock Alert At (≤)</label>
+            <input type="number" id="formItemMinQty" step="0.25" min="0" value="1" required>
+            <span class="field-hint">Flags Running Low at or below this</span>
+          </div>
+          <div class="form-field">
+            <label for="formItemTargetQty">Target Stock (Buy Up To)</label>
+            <input type="number" id="formItemTargetQty" step="0.5" min="0.5" value="3" required>
+            <span class="field-hint">Used for suggested buy qty</span>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <div class="label-with-action">
+              <label for="formItemStore">Preferred Store</label>
+              <button type="button" class="inline-add-link" data-add-meta="stores">+ New</button>
+            </div>
+            <select id="formItemStore"></select>
+          </div>
+          <div class="form-field">
+            <label for="formItemPrice">Target Deal Price ($)</label>
+            <input type="number" id="formItemPrice" step="0.01" min="0" placeholder="e.g. 18.00">
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="formItemNotes">Brand / Pack Size / 1/2-Price Notes</label>
+          <input type="text" id="formItemNotes" placeholder="e.g. Fairy Platinum 42pk — grab under $18 on 1/2-price sale">
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="formItemBarcode">Barcode (Optional)</label>
+            <div class="barcode-input-group">
+              <input type="text" id="formItemBarcode" placeholder="EAN / UPC">
+              <button type="button" class="btn-secondary btn-sm" id="scanIntoFormBtn">Scan</button>
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="formItemExpiry">Replace / Expiry Date</label>
+            <input type="date" id="formItemExpiry">
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="formItemPinned">
+          <span>📌 Pin to Next Shopping List (even if currently stocked)</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-danger-outline hidden" id="deleteItemBtn">Delete Item</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-secondary" id="cancelItemModalBtn">Cancel</button>
+            <button type="submit" class="btn-primary" id="saveItemBtn">Save Supply</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Camera Barcode Lookup & Quick Action Modal -->
+  <div class="modal-overlay hidden" id="scannerModalOverlay" role="dialog" aria-modal="true" aria-labelledby="scannerModalTitle">
+    <div class="modal-sheet modal-compact">
+      <div class="modal-header">
+        <h2 id="scannerModalTitle">Scan or Enter Barcode</h2>
+        <button type="button" class="modal-close-btn" id="closeScannerModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="scanner-viewport">
+          <video id="scannerVideo" playsinline muted></video>
+          <div class="scanner-laser"></div>
+        </div>
+        <p class="scanner-status" id="scannerStatusText">Initializing camera...</p>
+
+        <div class="barcode-manual-row">
+          <input type="text" id="manualBarcodeInput" placeholder="Or type / paste barcode number...">
+          <button type="button" class="btn-primary" id="lookupBarcodeBtn">Lookup</button>
+        </div>
+
+        <div id="barcodeResultCard" class="barcode-result-box hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
