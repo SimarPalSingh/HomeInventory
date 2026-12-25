@@ -61,21 +61,33 @@ class DriveSyncCoordinator {
   consumePairingQueryParam() {
     try {
       const url = new URL(window.location.href);
-      const syncParam = url.searchParams.get('sync');
+      // Prefer #pair= hash fragment (never sent over HTTP or Referer headers!), fallback to ?sync=
+      let syncParam = url.searchParams.get('sync') || '';
+      let pinParam = url.searchParams.get('pin') || '';
+
+      if (window.location.hash.startsWith('#pair=')) {
+        const hashParams = new URLSearchParams(window.location.hash.slice(6));
+        syncParam = hashParams.get('sync') || syncParam;
+        pinParam = hashParams.get('pin') || pinParam;
+      }
+
       if (syncParam && isValidAppsScriptUrl(syncParam)) {
         store.updateSyncConfig({
           scriptUrl: syncParam.trim(),
+          syncPin: pinParam.trim(),
           revision: 0,
           hasCompletedInitialSeed: false,
           status: 'idle'
         });
-        // Strip query parameter from address bar so clean URL stays for Add to Home Screen
+        // Strip pairing parameters immediately so clean URL stays in address bar
         url.searchParams.delete('sync');
+        url.searchParams.delete('pin');
+        if (url.hash.startsWith('#pair=')) url.hash = '';
         window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
         this.pairedFromLink = true;
       }
     } catch (err) {
-      console.warn('Could not parse pairing query parameter:', err);
+      console.warn('Could not parse pairing parameter:', err);
     }
   }
 
@@ -125,7 +137,7 @@ class DriveSyncCoordinator {
     }, PUSH_DEBOUNCE_MS);
   }
 
-  async testConnection(candidateUrl) {
+  async testConnection(candidateUrl, candidatePin = '') {
     const cleanUrl = String(candidateUrl || '').trim();
     if (!isValidAppsScriptUrl(cleanUrl)) {
       return {
@@ -136,7 +148,8 @@ class DriveSyncCoordinator {
 
     try {
       const sep = cleanUrl.includes('?') ? '&' : '?';
-      const res = await fetch(`${cleanUrl}${sep}action=ping&_t=${Date.now()}`, {
+      const pinQuery = candidatePin ? `&pin=${encodeURIComponent(candidatePin.trim())}` : '';
+      const res = await fetch(`${cleanUrl}${sep}action=ping${pinQuery}&_t=${Date.now()}`, {
         method: 'GET',
         redirect: 'follow',
         headers: { Accept: 'application/json' }
@@ -223,7 +236,7 @@ class DriveSyncCoordinator {
     const payload = {
       action: 'applyOps',
       ops: opsToSend,
-      autoMirrorXlsx: Boolean(store.state.sync.autoMirrorXlsx),
+      pin: store.state.sync.syncPin || '',
       clientRevision: store.state.sync.revision
     };
 
@@ -272,7 +285,8 @@ class DriveSyncCoordinator {
   async pullFromDrive(scriptUrl, forceFull = false, completedOpIds = []) {
     const sep = scriptUrl.includes('?') ? '&' : '?';
     const sinceRev = forceFull ? 0 : Number(store.state.sync.revision || 0);
-    const pullUrl = `${scriptUrl}${sep}action=pull&sinceRevision=${sinceRev}&_t=${Date.now()}`;
+    const pin = store.state.sync.syncPin ? `&pin=${encodeURIComponent(store.state.sync.syncPin)}` : '';
+    const pullUrl = `${scriptUrl}${sep}action=pull&sinceRevision=${sinceRev}${pin}&_t=${Date.now()}`;
 
     const res = await fetch(pullUrl, {
       method: 'GET',
@@ -326,8 +340,13 @@ class DriveSyncCoordinator {
     if (!scriptUrl) return '';
     const base = new URL(window.location.href);
     base.search = '';
-    base.hash = '';
-    base.searchParams.set('sync', scriptUrl);
+    const hashParams = new URLSearchParams();
+    hashParams.set('sync', scriptUrl);
+    if (store.state.sync.syncPin) {
+      hashParams.set('pin', store.state.sync.syncPin);
+    }
+    // Use #pair= fragment so credentials are NEVER sent in HTTP requests or logged by any web server
+    base.hash = `pair=${hashParams.toString()}`;
     return base.toString();
   }
 }

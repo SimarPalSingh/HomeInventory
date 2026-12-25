@@ -1,25 +1,19 @@
 /**
+ * @OnlyCurrentDoc
  * ============================================================================
- * HomeStock — Google Apps Script 2-Way Multi-Phone Sync Backend
- * Personal Google Drive Account: simarpal1994@gmail.com
- * ============================================================================
+ * HomeStock — Google Apps Script 2-Way Multi-Phone Sync Backend (Hardened)
+ * Personal Google Account: simarpal1994@gmail.com
  *
- * 2-MINUTE SETUP INSTRUCTIONS:
- * 1. Signed into Google as simarpal1994@gmail.com, upload "Home_Inventory_Master.xlsx"
- *    to Google Drive -> Open with Google Sheets -> File -> Save as Google Sheets
- *    (OR open https://sheets.new and name it "Home_Inventory_Master").
- * 2. In the top menu, click: Extensions -> Apps Script.
- * 3. Delete any default code in Code.gs and PASTE this entire file.
- * 4. Click Save (floppy disk icon).
- * 5. Click Deploy (top right) -> New deployment:
- *    - Select type (gear icon): Web app
- *    - Description: HomeStock Household Sync API
- *    - Execute as: Me (simarpal1994@gmail.com)
- *    - Who has access: Anyone
- * 6. Click Deploy, authorize permissions, and COPY the Web App URL (ends in /exec).
- * 7. Open your HomeStock app -> Drive Sync tab -> paste the URL -> Test & Save!
- *    Then scan the generated QR code with the second phone to pair it in 2 seconds.
+ * SECURITY MODEL:
+ * - @OnlyCurrentDoc: Restricts Google OAuth strictly to THIS single spreadsheet.
+ *   This script CANNOT see, read, edit, or delete any other file in your Google Drive,
+ *   and makes zero external network requests.
+ * - Optional HOUSEHOLD_PIN: Leave '' for URL-only auth, or set a secret passcode
+ *   (e.g. '4829') and enter the same PIN in HomeStock -> Drive Sync on both phones.
+ * ============================================================================
  */
+
+var HOUSEHOLD_PIN = ''; // Optional extra passcode (e.g. '4829'). Leave '' if not needed.
 
 var INVENTORY_HEADERS = [
   'Item ID',
@@ -103,36 +97,31 @@ var CODE_TO_OPEN_LABEL = {
   'low': '1 Open (Nearly Empty)'
 };
 
-function getTargetSpreadsheet(explicitId) {
-  var ss = null;
+function getTargetSpreadsheet() {
   try {
-    ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (ss) return ss;
-  } catch (e) {}
-
-  if (explicitId && String(explicitId).length > 20) {
-    try {
-      ss = SpreadsheetApp.openById(String(explicitId));
-      if (ss) return ss;
-    } catch (e) {}
+    return SpreadsheetApp.getActiveSpreadsheet();
+  } catch (e) {
+    return null;
   }
+}
 
-  try {
-    var files = DriveApp.getFilesByName('Home_Inventory_Master');
-    while (files.hasNext()) {
-      var f = files.next();
-      if (f.getMimeType() === MimeType.GOOGLE_SHEETS) {
-        return SpreadsheetApp.open(f);
-      }
-    }
-  } catch (e) {}
-
-  return null;
+function isAuthorizedPin(providedPin) {
+  var expected = String(HOUSEHOLD_PIN || '').trim();
+  if (!expected) return true;
+  return String(providedPin || '').trim() === expected;
 }
 
 function doGet(e) {
+  var providedPin = (e && e.parameter && e.parameter.pin) ? e.parameter.pin : '';
+  if (!isAuthorizedPin(providedPin)) {
+    return jsonOut({
+      status: 'error',
+      message: 'Invalid or missing Household Sync PIN.'
+    });
+  }
+
   var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action) : 'ping';
-  var ss = getTargetSpreadsheet(e && e.parameter ? e.parameter.spreadsheetId : null);
+  var ss = getTargetSpreadsheet();
 
   if (!ss) {
     return jsonOut({
@@ -195,9 +184,12 @@ function doPost(e) {
 
   try {
     var body = (e && e.postData && e.postData.contents) ? JSON.parse(e.postData.contents) : {};
-    var ss = getTargetSpreadsheet(body.spreadsheetId);
+    if (!isAuthorizedPin(body.pin)) {
+      return jsonOut({ status: 'error', message: 'Invalid or missing Household Sync PIN.' });
+    }
+    var ss = getTargetSpreadsheet();
     if (!ss) {
-      return jsonOut({ status: 'error', message: 'Spreadsheet not found in Google Drive.' });
+      return jsonOut({ status: 'error', message: 'Bound Google Sheet not found. Open Extensions -> Apps Script from inside your sheet.' });
     }
 
     ensureWorkbookStructure(ss);
@@ -240,10 +232,6 @@ function doPost(e) {
       }
       saveSheetFingerprint(ss);
       saveProcessedOpIds(processedIds);
-
-      if (body.autoMirrorXlsx !== false) {
-        maybeMirrorXlsxInDrive(ss);
-      }
     }
 
     var snapshot = buildSnapshot(ss, nextRev);
@@ -693,25 +681,25 @@ function writeInventoryItems(ss, items) {
     var status = computeStatusServer(it);
     var statusText = status === 'OUT' ? 'OUT OF STOCK' : status === 'LOW' ? 'RUNNING LOW' : 'STOCKED';
     return [
-      it.id,
-      it.name,
-      it.icon || '📦',
-      it.category,
-      it.location,
+      safeCellText(it.id),
+      safeCellText(it.name),
+      safeCellText(it.icon || '📦'),
+      safeCellText(it.category),
+      safeCellText(it.location),
       Number(it.qty) || 0,
-      it.unit,
+      safeCellText(it.unit),
       CODE_TO_OPEN_LABEL[it.openStatus] || 'All Sealed',
       Number(it.minQty),
       Number(it.targetQty),
       statusText,
       it.pinnedToShop ? 'TRUE' : 'FALSE',
       it.inCart ? 'TRUE' : 'FALSE',
-      it.store || 'Any Store',
+      safeCellText(it.store || 'Any Store'),
       it.targetPrice !== '' && Number(it.targetPrice) > 0 ? Number(it.targetPrice) : '',
-      it.notes || '',
-      it.barcode || '',
-      it.expiryDate || '',
-      it.updatedAt || new Date().toISOString()
+      safeCellText(it.notes || ''),
+      safeCellText(it.barcode || ''),
+      safeCellText(it.expiryDate || ''),
+      safeCellText(it.updatedAt || new Date().toISOString())
     ];
   });
 
@@ -738,18 +726,18 @@ function writeShoppingListView(ss, items) {
 
     shopRows.push([
       st === 'OUT' ? '1 - URGENT (OUT)' : st === 'LOW' ? '2 - LOW STOCK' : '3 - PINNED / SALE',
-      it.name,
-      it.category,
-      it.location,
+      safeCellText(it.name),
+      safeCellText(it.category),
+      safeCellText(it.location),
       Number(it.qty) || 0,
       Number(it.targetQty) || 2,
       buyQty,
-      it.unit,
-      it.store || 'Any Store',
+      safeCellText(it.unit),
+      safeCellText(it.store || 'Any Store'),
       price > 0 ? price : '',
       price > 0 ? round2(price * buyQty) : '',
       it.inCart ? 'YES' : 'NO',
-      it.notes || ''
+      safeCellText(it.notes || '')
     ]);
   }
 
@@ -766,15 +754,15 @@ function appendActivityRows(ss, activities) {
   var sh = ss.getSheetByName('Activity_Log');
   var rows = activities.map(function (a) {
     return [
-      a.id || ('act_' + Utilities.getUuid().slice(0, 8)),
-      a.ts || new Date().toISOString(),
-      a.action || 'Updated',
-      a.itemName || '',
+      safeCellText(a.id || ('act_' + Utilities.getUuid().slice(0, 8))),
+      safeCellText(a.ts || new Date().toISOString()),
+      safeCellText(a.action || 'Updated'),
+      safeCellText(a.itemName || ''),
       a.prevQty !== undefined ? a.prevQty : '',
       a.delta !== undefined ? a.delta : '',
       a.newQty !== undefined ? a.newQty : '',
-      a.location || '',
-      a.note || ''
+      safeCellText(a.location || ''),
+      safeCellText(a.note || '')
     ];
   });
   var startRow = sh.getLastRow() + 1;
@@ -856,48 +844,17 @@ function buildSnapshot(ss, revision) {
 }
 
 /* ============================================================================
- * Optional Automatic .xlsx Excel File Mirror in Google Drive
- * ============================================================================ */
-
-function maybeMirrorXlsxInDrive(ss) {
-  try {
-    var props = PropertiesService.getScriptProperties();
-    var lastExportMs = Number(props.getProperty('LAST_XLSX_MIRROR_MS') || 0);
-    var nowMs = new Date().getTime();
-    // Throttle .xlsx binary mirror updates to at most once every 45 seconds
-    if (nowMs - lastExportMs < 45000) return;
-
-    var ssId = ss.getId();
-    var url = 'https://docs.google.com/spreadsheets/d/' + ssId + '/export?format=xlsx';
-    var token = ScriptApp.getOAuthToken();
-    var response = UrlFetchApp.fetch(url, {
-      headers: { Authorization: 'Bearer ' + token },
-      muteHttpExceptions: true
-    });
-
-    if (response.getResponseCode() !== 200) return;
-
-    var xlsxFileName = ss.getName().replace(/\.xlsx$/i, '') + '.xlsx';
-    var blob = response.getBlob().setName(xlsxFileName);
-    var ssFile = DriveApp.getFileById(ssId);
-    var parents = ssFile.getParents();
-    var folder = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
-
-    var existing = folder.getFilesByName(xlsxFileName);
-    if (existing.hasNext()) {
-      var oldFile = existing.next();
-      oldFile.setTrashed(true);
-    }
-    folder.createFile(blob);
-    props.setProperty('LAST_XLSX_MIRROR_MS', String(nowMs));
-  } catch (e) {
-    // Non-critical optional mirror; primary Google Sheet sync already succeeded
-  }
-}
-
-/* ============================================================================
  * Helpers
  * ============================================================================ */
+
+function safeCellText(val) {
+  var s = String(val === null || val === undefined ? '' : val);
+  // Prevent spreadsheet formula injection if user input begins with =, +, -, or @
+  if (/^[=+\-@]/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
 
 function normalizeServerItem(raw) {
   var qty = round2(Math.max(0, Number(raw.qty) || 0));

@@ -91,9 +91,9 @@ function createInitialState() {
     undoStack: [],
     sync: {
       scriptUrl: '',
+      syncPin: '',
       sheetName: '',
       pollSeconds: 30,
-      autoMirrorXlsx: true,
       revision: 0,
       lastSyncedAt: null,
       hasCompletedInitialSeed: false,
@@ -150,9 +150,9 @@ class HouseholdStore {
         outbox: this.state.outbox,
         sync: {
           scriptUrl: this.state.sync.scriptUrl,
+          syncPin: this.state.sync.syncPin || '',
           sheetName: this.state.sync.sheetName,
           pollSeconds: this.state.sync.pollSeconds,
-          autoMirrorXlsx: this.state.sync.autoMirrorXlsx,
           revision: this.state.sync.revision,
           lastSyncedAt: this.state.sync.lastSyncedAt,
           hasCompletedInitialSeed: this.state.sync.hasCompletedInitialSeed

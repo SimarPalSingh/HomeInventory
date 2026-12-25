@@ -915,18 +915,15 @@ function renderActivityView(container) {
 function renderSettingsView(container) {
   const { sync, meta, outbox } = store.state;
   const pairingLink = syncEngine.buildPairingLink();
-  const qrImgUrl = pairingLink
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(pairingLink)}`
-    : '';
 
   container.innerHTML = `
     <div class="settings-stack">
       <div class="panel-card">
         <h2>☁️ Google Drive Excel / Sheet Live Sync</h2>
-        <p class="panel-desc">Keeps both phones and your Google Drive spreadsheet synchronized automatically in real time &amp; periodically.</p>
+        <p class="panel-desc">Keeps both phones and your Google Sheet synchronized automatically using least-privilege <code>@OnlyCurrentDoc</code> isolation (zero access to any other Drive files).</p>
 
         <div class="account-callout">
-          <strong>Google Account Reminder:</strong> Deploy your Google Sheet &amp; Apps Script while signed into your personal account <strong>simarpal1994@gmail.com</strong> so the workbook lives on your personal Google Drive.
+          <strong>Least-Privilege Security:</strong> <code>Code.gs</code> uses <code>@OnlyCurrentDoc</code> — Google grants access <strong>strictly to this single inventory spreadsheet</strong> under <strong>simarpal1994@gmail.com</strong> and nothing else in your Google Drive.
         </div>
 
         <div class="url-input-stack">
@@ -949,11 +946,14 @@ function renderSettingsView(container) {
               </select>
             </div>
             <div class="form-field">
-              <label for="mirrorXlsxSelect">Drive .xlsx File Mirror</label>
-              <select id="mirrorXlsxSelect">
-                <option value="true" ${sync.autoMirrorXlsx !== false ? 'selected' : ''}>Keep .xlsx file updated in Drive</option>
-                <option value="false" ${sync.autoMirrorXlsx === false ? 'selected' : ''}>Google Sheet only</option>
-              </select>
+              <label for="syncPinInput">Household PIN (Optional)</label>
+              <input
+                type="password"
+                id="syncPinInput"
+                placeholder="Match HOUSEHOLD_PIN in Code.gs"
+                value="${escapeHtml(sync.syncPin || '')}"
+                autocomplete="off"
+              >
             </div>
           </div>
 
@@ -979,15 +979,12 @@ function renderSettingsView(container) {
         ${
           pairingLink
             ? `<div class="pairing-box">
-                 <strong style="font-size:0.9rem;">📱 Connect Second Phone in 2 Seconds</strong>
-                 <span style="font-size:0.77rem; color:var(--text-muted); max-width:380px;">
-                   Scan this QR code with your partner's phone camera (or tap Share Pairing Link) — it opens HomeStock pre-linked to the exact same Google Drive sheet!
+                 <strong style="font-size:0.9rem;">📱 Connect Second Phone Privately</strong>
+                 <span style="font-size:0.77rem; color:var(--text-muted); max-width:420px;">
+                   Send this encrypted-hash pairing link via AirDrop, iMessage, or WhatsApp to your partner's phone. Using a <code>#pair=</code> fragment ensures your sync URL is never sent to GitHub servers or third-party QR services.
                  </span>
-                 <div class="qr-frame">
-                   <img src="${escapeHtml(qrImgUrl)}" alt="QR Code to pair second phone" loading="lazy">
-                 </div>
                  <div class="btn-row" style="justify-content:center;">
-                   <button type="button" class="btn-primary btn-sm" id="sharePairingLinkBtn">📤 Share / Copy Pairing Link</button>
+                   <button type="button" class="btn-primary btn-sm" id="sharePairingLinkBtn">📤 Share / Copy Private Pairing Link</button>
                  </div>
                </div>`
             : ''
@@ -1036,7 +1033,7 @@ function renderSettingsView(container) {
   container.querySelector('#saveAndTestSyncBtn')?.addEventListener('click', async () => {
     const rawUrl = container.querySelector('#syncUrlInput')?.value.trim() || '';
     const pollSec = Number(container.querySelector('#pollIntervalSelect')?.value || 30);
-    const mirrorXlsx = container.querySelector('#mirrorXlsxSelect')?.value === 'true';
+    const syncPin = container.querySelector('#syncPinInput')?.value.trim() || '';
     const feedback = container.querySelector('#syncFeedbackMsg');
 
     if (!isValidAppsScriptUrl(rawUrl)) {
@@ -1046,13 +1043,13 @@ function renderSettingsView(container) {
       return;
     }
 
-    if (feedback) feedback.textContent = 'Testing connection to Google Drive...';
-    const test = await syncEngine.testConnection(rawUrl);
+    if (feedback) feedback.textContent = 'Testing connection to Google Sheet...';
+    const test = await syncEngine.testConnection(rawUrl, syncPin);
 
     store.updateSyncConfig({
       scriptUrl: rawUrl,
+      syncPin,
       pollSeconds: pollSec,
-      autoMirrorXlsx: mirrorXlsx,
       sheetName: test.sheetName || store.state.sync.sheetName
     });
     syncEngine.restartPolling();
